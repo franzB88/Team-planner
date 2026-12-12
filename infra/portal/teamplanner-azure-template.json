@@ -1,0 +1,317 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "3949971648613210312"
+    }
+  },
+  "parameters": {
+    "environmentName": {
+      "type": "string",
+      "metadata": {
+        "description": "Short environment name, the same as the OpTasks deployment in this resource group (e.g. prod)."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "brazilsouth",
+      "metadata": {
+        "description": "Azure region; Brazil South keeps personal data in Brazil (LGPD)."
+      }
+    },
+    "publicBaseUrl": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Public address of Team Planner, e.g. https://teamplanner.durr.com.br. Empty: the azurewebsites.net address."
+      }
+    },
+    "opTasksBaseUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "Public address of OpTasks, e.g. https://optasks.durr.com.br: links to open tasks and the key API."
+      }
+    },
+    "entraTenantId": {
+      "type": "string",
+      "metadata": {
+        "description": "Directory (tenant) id of the Entra ID directory people sign in with (today an own directory of Team Planner)."
+      }
+    },
+    "entraClientId": {
+      "type": "string",
+      "metadata": {
+        "description": "Application (client) id of the app registration of Team Planner in that directory."
+      }
+    },
+    "entraClientSecret": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Client secret of that app registration. Stored in Key Vault; the app reads it from there."
+      }
+    },
+    "opTasksApiKey": {
+      "type": "securestring",
+      "defaultValue": "",
+      "metadata": {
+        "description": "A key of the OpTasks key API with the scope \"people\" (OpTasks: Admin > API keys), for the open OpTasks tasks. Empty: they are not shown."
+      }
+    },
+    "emailSenderAddress": {
+      "type": "string",
+      "metadata": {
+        "description": "Sender of the training reminder emails, e.g. optasks@durr.com.br (a sender OpTasks already has)."
+      }
+    },
+    "remindersEnabled": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Send the training reminder emails."
+      }
+    },
+    "assignRoles": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Create the role assignments (needs Owner or User Access Administrator on the resource group)."
+      }
+    }
+  },
+  "variables": {
+    "suffix": "[format('{0}-{1}', parameters('environmentName'), uniqueString(resourceGroup().id))]",
+    "tags": {
+      "app": "teamplanner",
+      "environment": "[parameters('environmentName')]"
+    },
+    "webName": "[format('app-teamplanner-{0}', variables('suffix'))]",
+    "defaultUrl": "[format('https://{0}.azurewebsites.net', variables('webName'))]",
+    "baseUrl": "[if(empty(parameters('publicBaseUrl')), variables('defaultUrl'), parameters('publicBaseUrl'))]",
+    "roles": {
+      "storageBlobDataContributor": "ba92f5b4-2d11-453d-a403-e96b0029c9fe",
+      "storageBlobDelegator": "db58b8e5-c6ad-4a2a-8342-4190687cbf4a",
+      "keyVaultSecretsUser": "4633458b-17de-408a-b874-0445c86b69e6",
+      "contributor": "b24988ac-6180-42a0-ab88-20f7382dd24c"
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Insights/components",
+      "apiVersion": "2020-02-02",
+      "name": "[format('appi-teamplanner-{0}', variables('suffix'))]",
+      "location": "[parameters('location')]",
+      "kind": "web",
+      "tags": "[variables('tags')]",
+      "properties": {
+        "Application_Type": "web",
+        "WorkspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-ppm-{0}', variables('suffix')))]",
+        "DisableIpMasking": false
+      }
+    },
+    {
+      "type": "Microsoft.KeyVault/vaults/secrets",
+      "apiVersion": "2023-07-01",
+      "name": "[format('{0}/{1}', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-entra-client-secret')]",
+      "properties": {
+        "value": "[parameters('entraClientSecret')]"
+      }
+    },
+    {
+      "type": "Microsoft.KeyVault/vaults/secrets",
+      "apiVersion": "2023-07-01",
+      "name": "[format('{0}/{1}', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-optasks-api-key')]",
+      "properties": {
+        "value": "[if(empty(parameters('opTasksApiKey')), 'none', parameters('opTasksApiKey'))]"
+      }
+    },
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2023-12-01",
+      "name": "[variables('webName')]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('tags')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', format('asp-ppm-{0}', variables('suffix')))]",
+        "httpsOnly": true,
+        "clientAffinityEnabled": false,
+        "siteConfig": {
+          "linuxFxVersion": "DOTNETCORE|10.0",
+          "alwaysOn": true,
+          "minTlsVersion": "1.2",
+          "ftpsState": "Disabled",
+          "http20Enabled": true,
+          "healthCheckPath": "/health/ready",
+          "connectionStrings": [
+            {
+              "name": "Planner",
+              "type": "SQLAzure",
+              "connectionString": "[format('Server=tcp:{0},1433;Database={1};Authentication=Active Directory Managed Identity;Encrypt=True', reference(resourceId('Microsoft.Sql/servers', format('sql-ppm-{0}', variables('suffix'))), '2023-08-01-preview').fullyQualifiedDomainName, 'ppm')]"
+            }
+          ],
+          "appSettings": "[concat(createArray(createObject('name', 'ASPNETCORE_ENVIRONMENT', 'value', 'Production'), createObject('name', 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', 'value', 'true'), createObject('name', 'APPLICATIONINSIGHTS_CONNECTION_STRING', 'value', reference(resourceId('Microsoft.Insights/components', format('appi-teamplanner-{0}', variables('suffix'))), '2020-02-02').ConnectionString), createObject('name', 'App__PublicBaseUrl', 'value', variables('baseUrl')), createObject('name', 'App__OpTasksBaseUrl', 'value', parameters('opTasksBaseUrl')), createObject('name', 'OpTasks__BaseUrl', 'value', parameters('opTasksBaseUrl')), createObject('name', 'Entra__TenantId', 'value', parameters('entraTenantId')), createObject('name', 'Entra__ClientId', 'value', parameters('entraClientId')), createObject('name', 'Entra__ClientSecret', 'value', format('@Microsoft.KeyVault(SecretUri={0})', reference(resourceId('Microsoft.KeyVault/vaults/secrets', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-entra-client-secret'), '2023-07-01').secretUri)), createObject('name', 'Files__Provider', 'value', 'AzureBlob'), createObject('name', 'Files__BlobServiceUri', 'value', reference(resourceId('Microsoft.Storage/storageAccounts', take(format('stppm{0}{1}', parameters('environmentName'), uniqueString(resourceGroup().id)), 24)), '2023-05-01').primaryEndpoints.blob), createObject('name', 'Email__Provider', 'value', 'AzureCommunication'), createObject('name', 'Email__AzureCommunicationEndpoint', 'value', format('https://{0}', reference(resourceId('Microsoft.Communication/communicationServices', format('acs-ppm-{0}', variables('suffix'))), '2023-04-01').hostName)), createObject('name', 'Email__SenderAddress', 'value', parameters('emailSenderAddress')), createObject('name', 'Reminders__Enabled', 'value', if(parameters('remindersEnabled'), 'true', 'false')), createObject('name', 'Maintenance__Enabled', 'value', 'false')), if(empty(parameters('opTasksApiKey')), createArray(), createArray(createObject('name', 'OpTasks__ApiKey', 'value', format('@Microsoft.KeyVault(SecretUri={0})', reference(resourceId('Microsoft.KeyVault/vaults/secrets', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-optasks-api-key'), '2023-07-01').secretUri)))))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.KeyVault/vaults/secrets', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-entra-client-secret')]",
+        "[resourceId('Microsoft.Insights/components', format('appi-teamplanner-{0}', variables('suffix')))]",
+        "[resourceId('Microsoft.KeyVault/vaults/secrets', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-optasks-api-key')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}/{1}', variables('webName'), 'ftp')]",
+      "properties": {
+        "allow": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('webName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+      "apiVersion": "2023-12-01",
+      "name": "[format('{0}/{1}', variables('webName'), 'scm')]",
+      "properties": {
+        "allow": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('webName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "scope": "[resourceId('Microsoft.Web/sites', variables('webName'))]",
+      "name": "teamplanner-web-logs",
+      "properties": {
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', format('log-ppm-{0}', variables('suffix')))]",
+        "logs": [
+          {
+            "category": "AppServiceHTTPLogs",
+            "enabled": true
+          },
+          {
+            "category": "AppServiceConsoleLogs",
+            "enabled": true
+          },
+          {
+            "category": "AppServiceAuditLogs",
+            "enabled": true
+          },
+          {
+            "category": "AppServicePlatformLogs",
+            "enabled": true
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('webName'))]"
+      ]
+    },
+    {
+      "condition": "[parameters('assignRoles')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('stppm{0}{1}', parameters('environmentName'), uniqueString(resourceGroup().id)), 24), 'default', 'media')]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', take(format('stppm{0}{1}', parameters('environmentName'), uniqueString(resourceGroup().id)), 24), 'default', 'media'), resourceId('Microsoft.Web/sites', variables('webName')), variables('roles').storageBlobDataContributor)]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('webName')), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roles').storageBlobDataContributor)]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('webName'))]"
+      ]
+    },
+    {
+      "condition": "[parameters('assignRoles')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts', take(format('stppm{0}{1}', parameters('environmentName'), uniqueString(resourceGroup().id)), 24))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', take(format('stppm{0}{1}', parameters('environmentName'), uniqueString(resourceGroup().id)), 24)), resourceId('Microsoft.Web/sites', variables('webName')), variables('roles').storageBlobDelegator)]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('webName')), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roles').storageBlobDelegator)]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('webName'))]"
+      ]
+    },
+    {
+      "condition": "[parameters('assignRoles')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults/secrets', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-entra-client-secret')]",
+      "name": "[guid(resourceId('Microsoft.KeyVault/vaults/secrets', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-entra-client-secret'), resourceId('Microsoft.Web/sites', variables('webName')), variables('roles').keyVaultSecretsUser)]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('webName')), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roles').keyVaultSecretsUser)]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.KeyVault/vaults/secrets', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-entra-client-secret')]",
+        "[resourceId('Microsoft.Web/sites', variables('webName'))]"
+      ]
+    },
+    {
+      "condition": "[parameters('assignRoles')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults/secrets', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-optasks-api-key')]",
+      "name": "[guid(resourceId('Microsoft.KeyVault/vaults/secrets', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-optasks-api-key'), resourceId('Microsoft.Web/sites', variables('webName')), variables('roles').keyVaultSecretsUser)]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('webName')), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roles').keyVaultSecretsUser)]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.KeyVault/vaults/secrets', take(format('kv-ppm-{0}', variables('suffix')), 24), 'teamplanner-optasks-api-key')]",
+        "[resourceId('Microsoft.Web/sites', variables('webName'))]"
+      ]
+    },
+    {
+      "condition": "[parameters('assignRoles')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Communication/communicationServices', format('acs-ppm-{0}', variables('suffix')))]",
+      "name": "[guid(resourceId('Microsoft.Communication/communicationServices', format('acs-ppm-{0}', variables('suffix'))), resourceId('Microsoft.Web/sites', variables('webName')), 'contributor')]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('webName')), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roles').contributor)]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('webName'))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "webAppName": {
+      "type": "string",
+      "value": "[variables('webName')]"
+    },
+    "webAppUrl": {
+      "type": "string",
+      "value": "[variables('baseUrl')]"
+    },
+    "databaseUser": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the database user to create for the app (docs/azure.md, \"Database access\")."
+      },
+      "value": "[variables('webName')]"
+    },
+    "signInRedirectUri": {
+      "type": "string",
+      "value": "[format('{0}/signin-oidc', variables('baseUrl'))]"
+    }
+  }
+}

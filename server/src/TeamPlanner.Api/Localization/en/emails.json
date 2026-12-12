@@ -1,0 +1,14 @@
+{
+  "trainingExpiresSoon": {
+    "subject": "Reminder: your training {short} expires {left}",
+    "body": "Hello {name},\n\nYour mandatory training {training} is valid until {validUntil}. It expires {left}.\n\nPlease plan the refresher in time. Once you hold the new certificate, enter its new valid-until date in Team Planner:\n{link}\n\nYou get this reminder two months, one month, two weeks and one week before a mandatory training expires. It cannot be switched off."
+  },
+  "trainingExpired": {
+    "subject": "Your training {short} has expired",
+    "body": "Hello {name},\n\nYour mandatory training {training} was valid until {validUntil} and has expired.\n\nPlease do the refresher as soon as possible. Once you hold the new certificate, enter its new valid-until date in Team Planner:\n{link}\n\nYou get this reminder every day until a new valid-until date is entered. It cannot be switched off."
+  },
+  "trainingExpiredLead": {
+    "subject": "Training {short} of {person} has expired",
+    "body": "Hello {name},\n\nThe mandatory training {training} of {person}, a member of your team, was valid until {validUntil} and has expired.\n\n{person} gets a reminder every day until the new valid-until date is entered. You see the trainings of your team in Team Planner:\n{link}\n\nYou get this email once per expired training, because you lead a team this person is in. It cannot be switched off."
+  }
+}
