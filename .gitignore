@@ -1,0 +1,41 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Node / frontend
+node_modules/
+dist/
+dist-app/
+.vite/
+coverage/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+*.pdf
+
+# Python
+__pycache__/
+*.pyc
+
+artifacts/
+
+# TypeScript incremental build info
+*.tsbuildinfo
+
+# Built web client copied into the API by the package job; local file store
+server/src/TeamPlanner.Api/wwwroot/
+.local/

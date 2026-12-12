@@ -1,0 +1,26 @@
+# Editor and formatter settings for the whole repository (docs/conventions.md, "Code style").
+# `dotnet format` reads this file; editors apply it while typing.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.{cs,csx}]
+indent_size = 4
+
+[*.{csproj,props,targets,slnx}]
+indent_size = 2
+
+[*.md]
+# Two trailing spaces are a Markdown line break.
+trim_trailing_whitespace = false
+
+# EF Core writes migrations with a byte order mark; they are generated, never edited by hand.
+[server/src/Ppm.Api/Data/Migrations/**.cs]
+charset = unset
+generated_code = true

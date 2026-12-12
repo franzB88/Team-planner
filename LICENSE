@@ -1,0 +1,8 @@
+Copyright (c) 2026 Franziskus Buchert. All rights reserved.
+
+This software and its documentation are proprietary and confidential. No part of it may be
+copied, modified, distributed, sublicensed or used, in source or binary form, without the
+prior written permission of the copyright holder.
+
+Third-party components keep their own licenses (see the package manifests in server/, web/
+and prototype/).
